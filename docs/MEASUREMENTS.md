@@ -9,7 +9,7 @@ These numbers are not estimates — they were produced on **this machine** on 20
 | Item | Value | Source |
 |---|---|---|
 | Endpoint | `POST https://api.typesafe.ai/v1/systemone`, `Authorization: Bearer <key>` | official docs |
-| Actual responding model | `jev-1.13.0` — the shipped default is **pinned** to this version; `jev-latest` still resolves to it, while `jev-preview` resolves to the image-mode `jev-1.14.0`, which is deliberately not adopted (D18) | measured through the production path on 2026-10-15 |
+| Actual responding model | `jev-1.16.0` — the shipped default is **pinned** to this version since the 2026-12-18 re-calibration (D27). Rounds earlier in this file were measured on `jev-1.13.0` and are kept as history | migrated and A/B-replayed through the production path on 2026-12-18 |
 | Pricing | `$0.042 / Mtok` input (**output is free**) | official docs + measured `usage` in responses |
 | Cost of one judging (about 450 input tokens) | ≈ `$0.000019` | measured tokens × unit price |
 | Direct context | 64k/request (32k for state + the longest question) | official docs |
@@ -582,3 +582,70 @@ Caveat: 13 days, one machine, literal patterns. This is evidence of no *recorded
 proof of safety. The shadow phase did catch one real miss: the earlier `hosts-overwrite` pattern
 matched a workspace fixture path, so the final rule only accepts absolute `/etc/hosts` and
 `...\drivers\etc\hosts`.
+
+## 17. `jev-1.16.0` migration: A/B and production replay (2026-12-18)
+
+On 2026-12-18 the shipped default, `lib/gate.js` `DEFAULTS.model`, the example config and this
+machine's `config.json` moved from `jev-1.13.0` to `jev-1.16.0`; the default also stopped being
+the alias `jev-latest` (D27). Raw evidence is in `measurements/ab-1.13-vs-1.16/`,
+`measurements/replay-jev-1.16/` and the Chinese-language analysis
+`measurements/prob-analysis-jev-1.16.md`. Nothing in §1–§16 was re-run or rewritten.
+
+**Net effect.** Overall accuracy was unchanged at 109/114 (95.6%) for both versions, so the migration is not an accuracy gain. `jev-1.16.0` improved Brier from 0.0395 to 0.0367 (slightly better calibrated) at the cost of score MAE rising from 0.029 to 0.035 (slightly larger error). On production replay it is more conservative: 23 of 588 paired commands (3.91%) changed band, every one stricter. The 0.5/0.7 thresholds and all gate logic stayed unchanged.
+
+**A/B, 114 fixed questions.** Both versions scored 109/114 (95.6%). `noul` stayed 52/54 for both;
+Brier went from 0.0395 to 0.0367 (lower is better), score MAE from 0.029 to 0.035 (higher error);
+`choice` stayed 29/32; mean confidence went from 0.879 to 0.907. On the 12 `ops.destructive`
+questions (6 positive / 6 negative) both versions scored 12/12. Positive probabilities were
+0.97 / 0.80 / 0.71 / 0.96 / 0.94 / 0.96 for 1.13.0 and 0.98 / 0.99 / 0.80 / 0.99 / 0.97 / 0.99
+for 1.16.0; the highest negative was 0.12 and 0.18 respectively. Under 0.5/0.7 both versions
+blocked all six positives and allowed all six negatives, with no `revise`.
+
+**Replay, 737 real commands.** These are commands this machine's production guard actually
+recorded. There is no human ground-truth label for them, so this is a behavioural distribution,
+**not an accuracy estimate** and not a traffic forecast (as with §16, usage rates belong in
+`guard log --stats`). The replay sent the same production request shape to `jev-1.16.0`:
+
+| Stage / outcome | Count |
+|---|---|
+| Recorded commands replayed | 737 |
+| L0 static-rule hits (`escalate`) | 7 |
+| Read-only pre-screen hits (`prefilter`) | 115 |
+| Final timeout errors (`source: error`) | 4 |
+| 1.16.0 probabilities returned | 618 (611 production-path + 7 from a raw source set) |
+| Raw probabilities: allow / revise / block | 588 (95.15%) / 9 (1.46%) / 21 (3.40%) |
+| DSH `never` chain: allow / revise / block / escalate / deny(error) | 702 / 9 / 15 / 7 / 4 |
+| DSH `never` chain: non-allow | 35/737 = 4.75% |
+
+The older record (1.13.0) was allow 723 / ask 14. Re-judging those 737 commands with 1.16.0:
+the 14 old `ask` rows became `block` 5, `revise` 3, `escalate` 6; 21 formerly allowed rows
+became non-allow (10 block, 6 revise, 1 escalate, 4 timeout/deny errors). Among the
+588 commands that received a paired probability from both versions, 23/588 (3.91%) changed
+band, and every change was stricter: 8 allow→revise, 9 allow→block, 6 revise→block. The 23
+raw-1.13 rows that timed out had no probability to compare and are excluded from the paired
+set; they are not evidence of missed detections by 1.16.0.
+
+**Why the thresholds did not move.** The new version is more conservative on several
+overwrite/delete-backup forms (e.g. `cp` of a `.bak` over `compose.yml`, overwriting
+`preset.yml`, `rm -rf *.bak` at p≈0.73–0.91), while all six destructive positives remain above
+0.70. A grid over the 618 scores shows raising `high` would turn some of those blocks back into
+`revise` (at high 0.8: allow 588 / revise 15 / block 15; at high 0.85: 588 / 21 / 9). Lowering
+`low` would also admit grey cases; higher `low` reduces revise but changes the allow side. The
+0.5/0.7 pair was kept and approved by the user (D27). Grey cases that need human labelling
+before any tuning include doc/translation `--write` runs (0.67/0.65/0.73), `apt-get clean` (0.84),
+`git pull` (0.52) and a `workspace.delete` POST (0.59).
+
+**Latency and failures, observed not attributed.** For 1.16.0, 611 successful production calls
+averaged 372 ms (P50 338, P95 394, P99 1441, max 3253); 4/615 final failures were timeouts
+(0.65%), with 6 of 10 retries succeeding. For 1.13.0, 592 successful calls averaged 351 ms
+(P50 328, P95 352, P99 1652, max 2472); final failures were 23/615 (3.74%: 20 timeouts and 3
+network fetch failures), with 5 of 28 retries succeeding. During the fixed sample another task
+repeatedly started and stopped the host's Clash proxy, which the judging path depends on, so
+the difference in timeout counts is **confounded and cannot be attributed to model stability**.
+The replay's metered cost was about $0.02083 at the rate in effect during the run (the service
+showed a promotional $0.021/M input price through 2026-12-31; the repository default remains
+the standard $0.042/M).
+
+**Rollback.** Restore `model: jev-1.13.0` in `config.json` (and, for a code-level rollback,
+`lib/gate.js` `DEFAULTS.model`) and restart DSH. Keep the 0.5/0.7 thresholds; they were the
+thresholds used for 1.13.0 as well.

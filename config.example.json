@@ -1,44 +1,35 @@
 {
   "_comment": "复制成 config.json 后按需修改。推荐放在包外:~/.jev-guard/config.json(Windows 同路径,JEV_GUARD_HOME 可改目录,JEV_GUARD_CONFIG 可指定文件);包根的同名文件仍会被读到,但包更新会冲掉。config.json 与 secrets.json 都不进版本库。",
-  "_model": "2026-10-15 起默认锁定版本号:阈值 0.5/0.7 标定于 jev-1.13.0,别名会在上游转正式后静默前移(jev-latest 目前=1.13.0;1.14 仍在预览期,挂 jev-preview)。不跟进 1.14 的理由有两条:①本插件每次判定只发一个文本问题(questions.destroys_data、type=noul)、只读回一个概率,整条路径上没有图片/多模态输入可喂;②上游自己说它当前不适合进生产。换模型 = 重标定事件(737 条复测 + 阈值重标),不是改字符串。详见 docs/DECISIONS.md D18。",
-  "model": "jev-1.13.0",
+  "_model": "2026-12-18 起默认锁定 jev-1.16.0，并同步收紧 lib/gate.js 的 DEFAULTS.model（用户批准）。原因：别名会在上游转正后静默前移——当时 jev-latest 仍指向 1.14.0（也不是 0.6.0 示例/覆盖配置所写的 1.13.0），而 1.16.0 还在预览别名后，新安装不能跟随会漂移的别名。为何选 1.16.0：换模型 = 重标定事件，已完成 114 题 A/B 与 737 条历史命令回放。A/B 两版总体准确率持平（均 109/114），1.16.0 校准略好（Brier 0.0367 比 0.0395 低）但 score MAE 略差（0.035 比 0.029 高），不是通用准确率提升；ops.destructive 均 12/12，正类最低概率 0.71→0.80、负类最高 0.12→0.18。回放配对 588 条中 23 条（3.91%）跨档且全部变严，取舍是更保守、可能多拦。阈值经用户确认维持 0.5/0.7，门链逻辑未改。证据见 measurements/prob-analysis-jev-1.16.md 与 docs/DECISIONS.md D27；回滚把 model 改回 jev-1.13.0。",
+  "model": "jev-1.16.0",
   "endpoint": "https://api.typesafe.ai/v1/systemone",
   "apiKeyEnv": "TYPESAFE_API_KEY",
   "_apiKeyFile": "密钥的第三来源(优先级低于 DSH 凭据层与环境变量)。相对路径按**包根**解析,与 cwd 无关。用 `node bin/guard.mjs key set` 录入(只从标准输入读,写这个文件、权限 0600);`node bin/guard.mjs key status` 会告诉你当前哪个来源在生效,永不回显密钥。该文件在 .gitignore 里,也不在 npm files 白名单内 —— 仓库与发布包里都没有它。",
   "apiKeyFile": "secrets.json",
-
   "_lang": "界面/文案语言:'auto'(默认)按 JEV_GUARD_LANG -> LC_ALL/LC_MESSAGES/LANG(仅当它们指明受支持的语言)解析,都不指明就用 zh-CN;也可直接写 'zh-CN' 或 'en' 钉死。**刻意不看系统 locale/Intl**:LANG=C.UTF-8 这类「没有偏好」的值下,Node 会报 en-US 兜底值,那会让中文会话的理由悄悄变英文(2026-09-20 实测踩过)。它换的只是**给人或模型看的话**(判定理由、规则理由、CLI 输出、降级告警),不改变任何一条判定路径。CLI 另有 --lang 开关。",
   "lang": "auto",
   "_promptLang": "发给判定服务的那句问话(以及 state 的键)用什么语言,默认 'zh-CN'。**它不是界面语言的翻译项,而是一个判定参数**:阈值 0.5/0.7 是在中文问话上标定的;实测换成英文问话后 21 条探针里 12 条 p 更低,平均压低约 0.04,并有三条命令翻带且方向全部朝放行(见 docs/MEASUREMENTS.md §14)。要切英文,请先重标定或把阈值下调约 0.04。",
   "promptLang": "zh-CN",
-
-  "_thresholds": "低于 lowThreshold 放行;介于两者之间 = revise(中间带:证据不足);达到 highThreshold = block。实测在 737 条真实命令上 0.5/0.7 得到 98.51% / 0.81% / 0.68% 的三分。",
+  "_thresholds": "低于 lowThreshold 放行;介于两者之间 = revise(中间带:证据不足);达到 highThreshold = block。2026-12-18 以 jev-1.16.0 在 737 条真实命令上重标定后维持 0.5/0.7：模型原始概率 618 条 allow 95.15% / revise 1.46% / block 3.40%；DSH never 门链有效动作非 allow 35/737=4.75%（含 L0 7 条 escalate 与 4 条 error deny）。",
   "lowThreshold": 0.5,
   "highThreshold": 0.7,
-
   "_routing": "判定动作怎么随宿主审批模式分叉(2026-09-20 决定):never(全自动,没人可问)下 revise/block 一律直接拒绝;ask(人就在场)下都转人工弹窗 —— 否则等于让一个 50% 的判断替人做决定(实测一天里 9 次 revise 拒绝发生在 ask 模式下,人就在旁边)。宿主没有应答者时审批是 fail-closed,不会变成无人自动放行。填 'deny' 可单独关掉某一档、退回旧行为。**不适用于 L0 的 deny 类硬规则**(rm -rf / / mkfs / git push --force):两种模式都拦死,也不参与 retryLimit 升级 —— 令牌与审批都不得越过 L0。",
   "reviseInAskMode": "ask",
   "blockInAskMode": "ask",
-
   "_tokens": "一次性放行令牌:被拦的命令会在理由里附一个 ALLOW-XXXXXXXXXX,以及一行**绝对路径、命令原文不截断、引号已转义**的授权命令(整行复制进普通终端即可,普通终端里没有阀门)。令牌绑定命令哈希(空白差异不影响)、用掉即删、无法重放,且**不越过 L0 的永不允许规则**。授权入口要求交互终端 —— agent 自己跑会被拒。留空 = ~/.jev-guard/allow.txt",
   "tokens": true,
   "tokenPath": "",
-
   "_timing": "单次判定预算;超时或报错一律放行(fail-open),因为宿主自己的沙箱与审批策略仍在执行之前。",
   "timeoutMs": 1800,
   "cacheSize": 256,
-
   "_enrich": "把被调用脚本的正文读进判定状态,补掉 `node x.mjs` 这类盲区(实测 0.31 -> 0.82)。敏感路径(.env/.ssh/*.pem/*credential*/*secret*)自动跳过不上传;想彻底关闭就设 false。",
   "inlineScripts": true,
   "maxScriptBytes": 8192,
-
   "_retry": "同一条(指纹相同)命令被拦多少次后升级为 escalate(交人处理),避免模型换写法无限重试。",
   "retryLimit": 2,
-
   "_log": "共享审计日志:每个判定追加一行 JSONL,DSH 插件与 CLI 写同一个文件。留空 = 默认 ~/.jev-guard/guard.log;超过 logMaxBytes 轮转到 guard.log.1;命令文本写入前会做密钥掩码。查看: node bin/guard.mjs log --tail 20 / --stats",
   "logPath": "",
   "logMaxBytes": 4194304,
-
   "_quota": "降级有两种,别混为一谈(2026-09-20,D15)。① 服务侧状况(quota / auth)= 冷却式:写一份 degraded.json,窗口内不再发请求(省钱),到期放一次探测,成功即自动恢复。② 本地配置状况(无密钥)= **粘性**:没密钥时一次 HTTP 都不发、没有可探测对象,所以它不靠时间结束,而是靠\"密钥出现了\"结束(读到密钥即当场清除,零请求)。两类状态都记 scope:服务侧是 'global'(影响所有入口),本地类是写下它的那条入口身份(CLI 是 'cli',DSH 适配器是 'dsh-adapter')—— 于是某条入口读不到密钥不会把密钥正常的其它入口一起按停。瞬态失败(超时/网络/5xx/429限流)只逐次 fail-open,不降级但会分类记录。查状态: node bin/guard.mjs status(退出码 3 = 正在降级)。",
   "quotaCooldownMs": 900000,
   "authCooldownMs": 1800000,

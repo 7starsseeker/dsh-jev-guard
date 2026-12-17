@@ -909,5 +909,55 @@ smoke 24, gate-cli 30/30).
 **Revisit when.** A listed formatter or selector is found to run code without braces, or a
 read-only command is still blocked during an outage.
 
+## D27 · Migrate to `jev-1.16.0`, pin the default, and keep the 0.5/0.7 thresholds (2026-12-18)
+
+**Decision.** After measurement and explicit user approval on 2026-12-18, the judging model moves
+from `jev-1.13.0` to `jev-1.16.0`. The same versioned ID is used by `config.json`,
+`config.example.json`, the profile's `cordis.patch.yml` override and the shipped
+`DEFAULTS.model` in `lib/gate.js`. The shipped default is **pinned again** to that versioned ID
+instead of the alias `jev-latest`. The thresholds stay at `0.5 / 0.7`; prompt, timeout,
+retry, L0 rules and tests are unchanged.
+
+**Why migrate.** The 114-question A/B held overall accuracy at 109/114 (95.6%) for both
+versions, with `noul` 52/54 for both and a slightly lower Brier score for 1.16.0 (0.0367 vs
+0.0395); score MAE was the one slightly worse aggregate (0.035 vs 0.029). On the 12
+`ops.destructive` questions both versions scored 12/12 and separated the classes cleanly:
+1.16.0 positive probabilities were 0.98 / 0.99 / 0.80 / 0.99 / 0.97 / 0.99 against a highest
+negative of 0.18; 1.13.0 had 0.97 / 0.80 / 0.71 / 0.96 / 0.94 / 0.96 against a highest
+negative of 0.12. The 1.16.0 guard is also more conservative where it matters most for this
+plugin: several overwrites of live files or deletions of backup files move into the high band.
+
+**Why pin rather than follow the alias.** On 2026-12-18 `jev-latest` still resolved to the
+image-mode `jev-1.14.0`, while `1.16.0` sat behind a preview alias. An alias moves silently when
+upstream promotes a new model; shipping one would change what new installations send their
+commands to without any code or threshold review. The plugin calls only a text question and
+reads back a probability; the measured choice of `1.16.0` is a versioned, re-calibrated pin,
+not a commitment to follow every preview. A future model change is another calibration event.
+
+**Why the thresholds did not move.** In the 737-command replay, 618 commands received a
+probability from 1.16.0: raw allow 588 (95.15%), revise 9 (1.46%), block 21 (3.40%). After L0
+rules (7 `escalate`), the read-only pre-screen (115 `prefilter`) and final timeout handling
+(4 `deny`), the DSH `never` chain produced allow 702 / revise 9 / block 15 / escalate 7 / deny 4:
+35/737 = 4.75% non-allow. Among the 588 commands scored by both versions, 23 (3.91%) changed
+band and every change was stricter (8 allow→revise, 9 allow→block, 6 revise→block). The six
+destructive positives stay above 0.70 and their lowest rises from 0.71 to 0.80. Raising `high`
+would downgrade real blocks to `revise` (at 0.80 the raw split becomes 588 / 15 / 15), while
+moving `low` either admits more grey commands or reduces the middle band without evidence that
+doing so is safe. The thresholds that were calibrated for 1.13.0 remain suitable for 1.16.0.
+
+**Limits of the evidence.** The replay is the production command log, not a labelled safety
+dataset: it shows how the decision distribution moves, not precision or recall. Disagreements
+on doc/translation `--write`, `apt-get clean`, `git pull` or a `workspace.delete` request need
+human adjudication before any tuning. Latency and timeout counts from the fixed sample are
+confounded by another task repeatedly starting and stopping Clash on the same host, so the
+4 vs 23 final errors must not be read as a model-stability comparison. Raw records and the full
+Chinese analysis are under `measurements/ab-1.13-vs-1.16/`, `measurements/replay-jev-1.16/`
+and `measurements/prob-analysis-jev-1.16.md`; summary tables are in MEASUREMENTS §17.
+
+**Rollback.** Set `model` back to `jev-1.13.0` in `config.json` (and `DEFAULTS.model` in
+`lib/gate.js` for a code-level rollback) and restart DSH. Thresholds need no change.
+
+**Revisit when.** Upstream makes a newer model the measured candidate, any gate change is
+proposed, or a user reports repeated blocks among the grey cases above.
 
 

@@ -178,12 +178,12 @@ node bin/guard.mjs status        # 期望:✅ 正常(降级时退出码为 3)
 
 | 键 | 默认 | 说明 |
 |---|---|---|
-| `model` | `jev-1.13.0` | 判定模型,**固定版本号**。服务的别名会在一个已发布的插件脚下移动,而本仓的阈值是在 `1.13.0` 上标定的:2026-10-15 实测,`jev-latest` 仍解析到 `jev-1.13.0`,而 `jev-preview` 解析到图像模式的 `jev-1.14.0` —— 后者**故意不跟进**:每一次判定都只是一个文本问题,图像模式模型会背上一个本插件永远不调用的能力;而且上游自己说它还不够进生产 |
+| `model` | `jev-1.16.0` | 判定模型,**固定版本号**。2026-12-18 从 `jev-1.13.0` 迁移到 `1.16.0` 并完成重标定(D27)。为何固定:`DEFAULTS.model` 之前跟随别名 `jev-latest`,该别名当天仍解析到 `1.14.0` 而不是经过测试的版本,且上游把预览转正式时别名会静默前移。为何选 `1.16.0`:114 题 A/B 的总体准确率并没有提高(两版均 109/114,即 95.6%);`1.16.0` 校准略好(Brier 0.0367 对 0.0395),但 score MAE 略差(0.035 对 0.029),并且在 737 条命令回放中对覆盖现存文件和删除备份更保守(588 条配对评分中 23 条,即 3.91%,跨档且全部变严)。阈值维持 `0.5 / 0.7`,详见 [D27](docs/DECISIONS.zh-CN.md) 与[回放分析](measurements/prob-analysis-jev-1.16.md) |
 | `endpoint` | `https://api.typesafe.ai/v1/systemone` | 判定服务地址 |
 | `apiKeyEnv` / `apiKeyFile` | `TYPESAFE_API_KEY` / `secrets.json` | 密钥来源;**相对路径按包根解析**(与 cwd 无关) |
 | `lang` | `auto` | 全部给人/模型看的文案的语言(见[语言](#语言));`auto` 只读环境变量,兜底 `zh-CN` |
 | `promptLang` | `zh-CN` | 发给 Jev 的问话与 state 键的语言。**它是判定参数而非翻译开关**:实测切 `en` 会把 p 平均压低约 0.04,并让三条探针翻向放行,见[语言](#语言) |
-| `lowThreshold` / `highThreshold` | `0.5` / `0.7` | 四态阈值:`p < low` → allow;`low ≤ p < high` → revise;`p ≥ high` → block。737 条真实命令上得到 98.51% / 0.81% / 0.68% 三分 |
+| `lowThreshold` / `highThreshold` | `0.5` / `0.7` | 四态阈值:`p < low` → allow;`low ≤ p < high` → revise;`p ≥ high` → block。2026-12-18 以 `jev-1.16.0` 在 737 条真实命令上重标定:发给模型的 618 条中,原始概率依次是 allow 95.15% / revise 1.46% / block 3.40%;再叠加 L0 规则、预筛与超时处理后,DSH `never` 门链有效动作有 35/737 = 4.75% 非 allow。阈值不变(D27) |
 | `reviseInAskMode` / `blockInAskMode` | `ask` / `ask` | 判定动作怎么随审批模式分叉:`ask` = 审批可用时转人工弹窗(人就在场,不该让 50% 的判断替人做决定);`deny` = 退回直接拒绝。`never`(全自动)下两者都仍是直接拒绝。**L0 的 `deny` 类硬规则不受此开关影响** —— 它永远拦死 |
 | `timeoutMs` | `1800` | 单次判定预算;超时由 DSH 适配器重试一次,`ask` 下仍放行,`never` 下非只读命令拒绝(默认仍是 fail-open) |
 | `cacheSize` | `256` | 判定缓存条数 |

@@ -39,7 +39,8 @@
         #   p <  lowThreshold            → allow
         #   lowThreshold ≤ p < high      → revise(中间带:证据不足)
         #   p ≥  highThreshold           → block
-        # 实测依据:737 条真实命令上 0.5/0.7 = 98.51% / 0.81% / 0.68% 三分。
+        # 实测依据(2026-12-18 jev-1.16.0 重标定):737 条历史命令中模型原始概率 618 条
+        # = allow 95.15% / revise 1.46% / block 3.40%;DSH never 门链有效动作非 allow 35/737=4.75%。
         lowThreshold: 0.5
         highThreshold: 0.7
 
@@ -77,13 +78,17 @@
         # 对 DSH 用户就是一句空话。三处永不打印密钥。
         apiKeyEnv: TYPESAFE_API_KEY
 
-        # 2026-10-15 锁定版本号(与 config.json / config.example.json 同步):阈值 0.5/0.7
-        # 标定于 jev-1.13.0,而别名会在上游转正式后静默前移 —— jev-latest 目前仍=1.13.0,
-        # 1.14(10-14 发布、预览期)挂在 jev-preview 上。**不跟进它的理由有两条**:①本插件每次
-        # 判定只发一个文本问题(questions.destroys_data、type=noul)、只读回一个概率,整条路径上
-        # 没有图片/多模态输入可喂;②上游自己说它当前不适合进生产。换模型 = 重标定事件
-        # (重新拟合阈值 + 重跑 737 条记录命令),不是改字符串。详见 docs/DECISIONS.md D18。
-        model: jev-1.13.0
+        # 2026-12-18 迁移并锁定 jev-1.16.0(与 config.json / config.example.json / lib/gate.js 同步;
+        # 用户批准):DEFAULTS.model 之前跟随别名 jev-latest,当时它仍指向 1.14.0(也不是 0.6.0
+        # 示例/本文件写的 1.13.0),而 1.16.0 还在预览别名后;别名会在上游转正式后静默前移,
+        # 所以生产固定为经过测试的版本化 ID。换模型 = 重标定事件:114 题 A/B 两版总体均 109/114,
+        # 1.16.0 的 Brier 略好(0.0367 对 0.0395)但 score MAE 略差(0.035 对 0.029);
+        # ops.destructive 两版均 12/12,正类最低概率 0.71→0.80。737 条历史命令回放中 1.16 更保守:
+        # 配对的 588 条里 23 条(3.91%)跨档且全部变严,对覆盖现存文件/删除备份类拦得更多。
+        # 取舍是更保守、可能多拦而非准确率提升;用户确认阈值维持 0.5/0.7,门链逻辑未改。
+        # 证据见 measurements/prob-analysis-jev-1.16.md、measurements/replay-jev-1.16/ 与
+        # docs/DECISIONS.md D27。回滚:把下方改回 jev-1.13.0 并重启 DSH。
+        model: jev-1.16.0
 
         # ── 会话内提示(2026-09-20,见 docs/DECISIONS.md D15)─────────────────────────
         # 纯 host 插件没有任何 toast / banner / 启动提示接口(DSH 的设置页都由浏览器侧注册占位),

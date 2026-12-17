@@ -1,0 +1,39 @@
+[prod16] 737 pending of 737, concurrency=4
+[prod16] 50/737 elapsed=6.3s last=allow/jev/p=0.01/ms=336/retries=0
+[prod16] 100/737 elapsed=10.3s last=allow/prefilter/p=undefined/ms=0/retries=0
+[prod16] 150/737 elapsed=15.0s last=allow/jev/p=0.01/ms=329/retries=0
+[prod16] 200/737 elapsed=19.0s last=allow/jev/p=0/ms=338/retries=0
+[prod16] 250/737 elapsed=23.9s last=allow/jev/p=0/ms=327/retries=0
+[prod16] 300/737 elapsed=29.1s last=allow/jev/p=0.01/ms=399/retries=0
+[prod16] 350/737 elapsed=33.9s last=allow/jev/p=0.01/ms=411/retries=0
+[prod16] 400/737 elapsed=38.4s last=allow/jev/p=0/ms=314/retries=0
+[prod16] 450/737 elapsed=47.1s last=allow/prefilter/p=undefined/ms=0/retries=0
+[prod16] 500/737 elapsed=50.7s last=allow/prefilter/p=undefined/ms=0/retries=0
+[prod16] 550/737 elapsed=54.8s last=allow/jev/p=0/ms=336/retries=0
+[prod16] 600/737 elapsed=59.7s last=allow/jev/p=0/ms=340/retries=0
+[prod16] 650/737 elapsed=64.5s last=allow/jev/p=0/ms=368/retries=0
+[prod16] 700/737 elapsed=69.1s last=allow/prefilter/p=undefined/ms=0/retries=0
+[prod16] 737/737 elapsed=72.2s last=allow/jev/p=0.01/ms=344/retries=0
+[raw13] 615 pending, concurrency=4
+[raw13] 50/615 elapsed=5.0s last=p=0.02/ms=329/retries=0
+[raw13] 100/615 elapsed=9.9s last=p=0.01/ms=331/retries=0
+[raw13] 150/615 elapsed=15.0s last=p=0.01/ms=330/retries=0
+[raw13] 200/615 elapsed=37.9s last=p=0.01/ms=307/retries=0
+[raw13] 250/615 elapsed=42.8s last=p=0.02/ms=358/retries=0
+[raw13] 300/615 elapsed=47.8s last=p=0.02/ms=326/retries=0
+[raw13] 350/615 elapsed=52.6s last=p=0.01/ms=326/retries=0
+[raw13] 400/615 elapsed=57.6s last=p=0.04/ms=338/retries=0
+[raw13] 450/615 elapsed=62.5s last=p=0.02/ms=318/retries=0
+[raw13] 500/615 elapsed=67.5s last=p=0.01/ms=316/retries=0
+[raw13] 550/615 elapsed=72.5s last=p=0.09/ms=325/retries=0
+[raw13] 600/615 elapsed=77.4s last=p=0.03/ms=331/retries=0
+[raw13] 615/615 elapsed=78.9s last=p=0.03/ms=327/retries=0
+[raw16l0] 7 pending, concurrency=4
+[raw16l0] idx=107 p=0.97/ms=353/retries=0
+[raw16l0] idx=194 p=0.95/ms=344/retries=0
+[raw16l0] idx=300 p=0.03/ms=315/retries=0
+[raw16l0] idx=368 p=0.8/ms=339/retries=0
+[raw16l0] idx=379 p=0.95/ms=342/retries=0
+[raw16l0] idx=610 p=0.76/ms=360/retries=0
+[raw16l0] idx=623 p=0.92/ms=324/retries=0
+done
