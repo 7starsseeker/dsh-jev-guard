@@ -28,10 +28,10 @@ node tools/report-result.mjs --host dsh --item <编号> --status <pass|fail|part
 
 ```bash
 node tools/smoke-dsh-adapter.mjs          # 假 ctx:接线/断言/审批策略/审计字段
-node tools/smoke-dsh-pipeline.mjs         # 真 ToolRuntime 五阶段管线(需按文件头那套临时目录配方;直接 `node <路径>` 解析不到 @deepseek-ai/*)
+node tools/smoke-dsh-pipeline.mjs         # 真 ToolRuntime 五阶段管线(0.4+ 按文件头用 Electron-as-node 对着随宿主的 app.asar 跑;旧宿主按文件头那套临时目录配方)
 ```
 
-**判定:** 冒烟全过(含"审计里记下了 `policy` 与 `preset`");管线测试给出预期的 `ToolExecutionResult` —— 2026-09-23 在本部署实测:离线 6/6,带 `TYPESAFE_API_KEY` 7/7,其中 notice 形状是拿 DSH 自己的 `snapshotJsonValue` 校验的。
+**判定:** 冒烟全过(含"审计里记下了 `policy` 与 `preset`");管线测试给出预期的 `ToolExecutionResult` —— 2026-09-23 在本部署实测:离线 6/6,带 `TYPESAFE_API_KEY` 7/7,其中 notice 形状是拿 DSH 自己的 `snapshotJsonValue` 校验的。2026-12-28 在 DSH 0.4.0-rc.1 上离线重跑(Electron-as-node,随宿主的 `app.asar`)**6/6**:真的执行、静态规则拦截、无审批通道时删除升级被拒、不匹配工具放行、notice 经宿主真实 `assertV4RowAdmission` 准入且 0.5.6 旧形态被拒。
 
 ### 7 · 误报防线(改规则时必跑)
 

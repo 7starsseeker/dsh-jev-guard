@@ -28,10 +28,10 @@ node tools/report-result.mjs --host dsh --item <item number> --status <pass|fail
 
 ```bash
 node tools/smoke-dsh-adapter.mjs          # fake ctx: wiring/assertions/approval policy/audit fields
-node tools/smoke-dsh-pipeline.mjs         # the real ToolRuntime five-stage pipeline (needs the throwaway-directory recipe in the file header; a plain `node <path>` cannot resolve @deepseek-ai/*)
+node tools/smoke-dsh-pipeline.mjs         # the real ToolRuntime five-stage pipeline (0.4+: run with Electron-as-node against the shipped app.asar per the file header; older hosts: the throwaway-directory recipe in the file header)
 ```
 
-**Judging:** the smoke tests all pass (including "`policy` and `preset` are recorded in the audit"); the pipeline test gives the expected `ToolExecutionResult` — measured 2026-09-23 in this deployment as 6/6 offline and 7/7 with `TYPESAFE_API_KEY` set, including the notice shape checked against DSH's own `snapshotJsonValue`.
+**Judging:** the smoke tests all pass (including "`policy` and `preset` are recorded in the audit"); the pipeline test gives the expected `ToolExecutionResult` — measured 2026-09-23 in this deployment as 6/6 offline and 7/7 with `TYPESAFE_API_KEY` set, including the notice shape checked against DSH's own `snapshotJsonValue`. Re-run offline on DSH 0.4.0-rc.1 on 2026-12-28 (Electron-as-node, shipped `app.asar`): **6/6** — real execution, static blocks, delete-escalation deny without an approval channel, unmatched-tool pass-through, and notice admission via the host's real `assertV4RowAdmission` with the 0.5.6 shape rejected.
 
 ### 7 · The false-positive defence line (must be run whenever a rule changes)
 

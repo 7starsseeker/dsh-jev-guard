@@ -98,7 +98,7 @@ CDN/WAF 的错误页 —— 把它归进 `auth`,一次边缘抖动就换来半�
    包装 `{ kind: 'plugin', plugin }`。0.5.6 交出去的就是那个包装(issue #1):键集全对,于是"比对键名"一直绿着,
    而宿主在**下次恢复会话**时把这一行判掉,报 `SessionFormatError: format v4 message requires a producer-owned source kind`。
    所以 `tools/smoke-dsh-pipeline.mjs` 第 6 项把插件真实产物交给宿主自己的 `assertV4RowAdmission`(持久化扫描器逐行跑的那个)
-   准入,并断言 0.5.6 的形态**必须被拒** —— 有反例,这条检查才有意义。它必须跑在 DSH 树里,
+   准入,并断言 0.5.6 的形态**必须被拒** —— 有反例,这条检查才有意义。它必须能解析到宿主的校验器 —— 0.3 及更早在 DSH 树里,0.4+ 按测试文件头用 Electron-as-node 从随宿主的 `app.asar` 包解析,
    而且拿不到那个校验器时会**失败**,不会降级成"只比键名"。
 
 去重的依据是**持久化的历史**(`agent.session.deriveMessages()`),而不是内存里的标记:DSH 重启或会话恢复都会

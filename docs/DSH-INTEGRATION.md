@@ -104,7 +104,7 @@ Three properties are load-bearing, and each is asserted by `tools/smoke-dsh-adap
    the row on the next resume with `SessionFormatError: format v4 message requires a producer-owned source kind`. Item 6 of
    `tools/smoke-dsh-pipeline.mjs` therefore admits the plugin's real output through the host's own `assertV4RowAdmission`
    (what the persistence scanner runs per line) and asserts the 0.5.6 shape is **rejected** — the counterexample is what makes
-   the check mean anything. It must run inside a DSH tree, and it **fails rather than degrades** when that validator cannot
+    the check mean anything. It must resolve the host's validator — inside a DSH tree on ≤0.3 hosts, or from the shipped `app.asar` packages via the Electron-as-node recipe in the test header on 0.4+ — and it **fails rather than degrades** when that validator cannot
    be resolved.
 
 Deduplication runs against the **durable history** (`agent.session.deriveMessages()`), not an in-memory flag: a harness restart or a

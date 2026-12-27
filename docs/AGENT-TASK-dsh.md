@@ -22,7 +22,7 @@ interception point, and the behaviour has already been confirmed from the source
 
 How to run the real-pipeline integration test: it needs two things at once, and no single directory of a pnpm workspace checkout has both. Bare `@deepseek-ai/*` resolve **from the file's own location** (so the file must sit in a package directory such as `apps/cli`), while the notice check (item 6) resolves the host's v4 admission validator — bare `@deepseek-ai/dsh-session-format-v3-to-v4` first, falling back to `./packages/session/session-format-v3-to-v4/lib/index.js` **relative to the cwd**. Build a throwaway directory that satisfies both — the verified recipe is in the header of `tools/smoke-dsh-pipeline.mjs`, and copying the file into that directory is part of it: `node <absolute path>` resolves the bare specifiers against `/mnt/t/jev-guard/tools/` and dies with `ERR_MODULE_NOT_FOUND`.
 
-**Measured 2026-09-23: 6/6 offline, 7/7 with a key.** The recipe in this document's earlier revision is superseded — from the checkout root the import itself fails, and from `packages/core/agent-loop` item 6 reports a **false FAIL**.
+**Measured 2026-09-23: 6/6 offline, 7/7 with a key.** The recipe in this document's earlier revision is superseded — from the checkout root the import itself fails, and from `packages/core/agent-loop` item 6 reports a **false FAIL**. On DSH 0.4.0-rc.1 (2026-12-28) the test was re-run offline **6/6** against the shipped `app.asar`: run it with Electron-as-node (`ELECTRON_RUN_AS_NODE=1` on `DeepSeek Harness.exe`) and `DSH_INSTALL_DIR` pointing at the shipped `@deepseek-ai` directory, per the file header — no checkout is needed for 0.4+.
 
 ## Known behaviour (confirmed at the source level, no need to re-verify)
 

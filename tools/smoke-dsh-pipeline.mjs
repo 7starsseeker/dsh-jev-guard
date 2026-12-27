@@ -3,41 +3,48 @@
  * DSH 工具管线集成测试 —— 在**真实的** `@deepseek-ai/dsh-tools` 管线里跑一遍阀门。
  *
  * 与 `smoke-dsh-adapter.mjs` 的区别:那个用假 ctx 验证接线,这个把插件真的挂进
- * ToolRuntime,然后走 `ctx.tools.execute()` 的完整五阶段管线
+ * DSH 的 `ToolsService`(导出别名 `ToolRuntime`),并装一个 `NativeToolRegistry`
+ * 作为 root,然后走 `ctx.tools.execute()` 的完整管线
  * (pre-execute → guards → execute → post-execute → result),看最终给出的
- * `ToolExecutionResult` 是不是我们要的拒绝/放行。
+ * 拒绝/放行结果是不是我们要的。
  *
- * 运行方式:这个测试只依赖两件事,而它们必须**同时**成立
- *   ① 裸 `@deepseek-ai/*` 能解析 —— 注意 ESM 是按**文件自身所在目录**向上找 node_modules 的(不是
- *      cwd),所以在 pnpm 工作区检出里必须让本文件待在**包目录**里(如 `apps/cli`);
- *   ② `./packages/util/values/lib/index.js` 存在(第 6 项拿 DSH 自己的 `snapshotJsonValue` 校验
- *      notice 形状,那是 `Session.append` 之前的一步)—— 这一条按 **cwd** 算,只有检出**根**满足。
- * 检出的两个目录各满足一条,所以做法是搭一个临时目录把两者接过来(2026-09-23 实测:6/6;带密钥 7/7):
+ * 0.4.0-rc.1 起的宿主契约(2026-12-28 实测离线 6/6):
+ *   - `ToolsService` 只 `inject: ['systemPrompt']`,不再自带 root;执行前必须
+ *     `ctx.tools.setRoot(...)`(这里挂 `@deepseek-ai/dsh-tool-registry-native`),否则
+ *     查询/执行抛 `ToolRegistryUnavailableError`。
+ *   - 工具定义用 `defineTool({ name, description, parameters, output:{schema,render},
+ *     execute })`;`execute` 返回 `output.schema` 约束的 JSON 值,`output.render`
+ *     负责把它变成 content blocks。
+ *   - `ctx.tools.execute(input)` 接收一个批次 `{ calls: [{ id, name, arguments:
+ *     JSON.stringify(args) }], signal }`,返回 `{ results: [{ callId, result }],
+ *     additionalContexts, concluded }`。
+ *   - `@deepseek-ai/dsh-session` 不再默认导出 `SessionStore`;本测试不再挂会话服务
+ *     (管线在无 agent/审批服务时把 ask 规范化为 `APPROVAL_UNAVAILABLE` 拒绝)。
+ *   - Cordis 4.3 下插件按 `inject` 取服务,测试侧统一用 `ctx.get('tools')`;公开版
+ *     `SystemPrompt` 现在 `inject: ['sessionProjections']`,所以测试先 `ctx.provide`
+ *     一个只实现 `register()` 的投影桩(只为让它的 `Service.init` 过门,不测提示词拼装),
+ *     再挂真实的 `SystemPrompt` 与 `ToolsService`。
  *
- *   H=<DSH 检出>; T=/tmp/jev-guard-pipeline; rm -rf $T; mkdir -p $T/node_modules/@deepseek-ai
- *   for p in cordis dsh-tools dsh-session dsh-system-prompt; do
- *     ln -s $H/apps/cli/node_modules/@deepseek-ai/$p $T/node_modules/@deepseek-ai/$p; done
- *   ln -s $H/packages $T/packages
- *   cp <本文件> $T/ && cd $T && JEV_GUARD_ROOT=/mnt/t/jev-guard node smoke-dsh-pipeline.mjs
- *   # 加 TYPESAFE_API_KEY 则第 4 项会真的走一次联网判定(7/7)
+ * 运行方式:本文件只负责测试逻辑,裸 `@deepseek-ai/*` 必须能解析。两种形态:
+ *   - DSH 检出(或有 `node_modules` 的工作区):让本文件位于能向上找到
+ *     `@deepseek-ai/{cordis,dsh-tools,dsh-tool-registry-native,dsh-system-prompt,
+ *     dsh-session-format-v3-to-v4}` 的目录树里(如复制进临时目录并链接宿主包);
+ *   - 已安装的 Windows 宿主(`resources/app.asar`):用 Electron-as-node 加一个把
+ *     `@deepseek-ai/*` 映射到 app.asar 内包的 ESM resolve hook 加载本文件。
+ * Windows 上 `JEV_GUARD_ROOT` **给裸路径就行** —— 脚本自己转成 `file://` URL:
  *
- * Windows 上同一件事(2026-09-30 实测:离线 6/6、带密钥 7/7):临时目录同样要备齐 ① 和 ②
- * (目录联接,或直接用 npm 装宿主包),然后 `JEV_GUARD_ROOT` **给裸路径就行** —— 脚本自己
- * 转成 `file://` URL,不用手写 `file:///T:/...`:
+ *   $env:JEV_GUARD_ROOT = "T:\dsh-jev-guard"; node smoke-dsh-pipeline.mjs
  *
- *   $T = <临时目录>; $env:JEV_GUARD_ROOT = "T:\dsh-jev-guard"; node smoke-dsh-pipeline.mjs
- *
- * 三个**别照抄**的旧配方:从检出根直接跑会以 `ERR_MODULE_NOT_FOUND` 崩在下面的 import 上;
- * 从 `packages/core/agent-loop` 跑则第 6 项会假报 FAIL(那个 cwd 下没有 `./packages/...`);
- * 用绝对路径跑本文件(不复制)同样在 import 那一步就崩 —— 裸说明符不认 cwd。
+ * 第 6 项取宿主的 v4 准入校验:先试裸包名 `@deepseek-ai/dsh-session-format-v3-to-v4`,
+ * 再试 cwd 相对的 `./packages/session/session-format-v3-to-v4/lib/index.js`。
  * 测试自身不写真实 `~/.jev-guard/`:日志与降级状态都钉在临时目录里(与 `smoke-dsh-adapter` 同规矩)。
  *
  * @module jev-guard/tools/smoke-dsh-pipeline
  */
 
 import { Context } from '@deepseek-ai/cordis'
-import ToolRuntime, { defineContentToolFixture } from '@deepseek-ai/dsh-tools'
-import SessionStore from '@deepseek-ai/dsh-session'
+import ToolRuntime, { defineTool } from '@deepseek-ai/dsh-tools'
+import * as NativeRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -63,20 +70,27 @@ let checks = 0
 
 /**
  * 建一个能挂起 ToolRuntime 的 Context(`ToolRuntime.inject = ['systemPrompt']`),
- * 注册一个假 bash 工具,再挂上阀门。
+ * 安装 native root(`ctx.tools.setRoot()`),注册一个假 bash 工具,再挂上阀门。
  * @param config - 传给插件的配置。
  * @returns the context.
  */
 async function harness(config = {}) {
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
+  // SystemPrompt 的 Service.init 只登记一个投影;本测试不拼提示词,最小桩即可。
+  ctx.provide('sessionProjections', { register: async () => () => {} })
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
-  ctx.tools.register(defineContentToolFixture({
+  await ctx.plugin({ name: NativeRegistry.name, inject: NativeRegistry.inject, apply: NativeRegistry.apply })
+  const tools = ctx.get('tools')
+  tools.register(defineTool({
     name: 'bash',
     description: 'bash',
     parameters: { command: { type: 'string', required: true } },
-    execute: async ({ command }) => [{ type: 'text', text: `RAN: ${command}` }],
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => [{ type: 'text', text: value }],
+    },
+    execute: async ({ command }) => `RAN: ${command}`,
   }))
   // 测试里只注入 tools(credentials 服务由 profile 提供,这里用环境变量代替)
   await ctx.plugin({ name: mod.name, inject: ['tools'], apply: mod.apply }, config)
@@ -90,12 +104,15 @@ async function harness(config = {}) {
  * @returns `{ isError, text }`.
  */
 async function run(ctx, command) {
-  const result = await ctx.tools.execute({
-    callId: `call-${Math.random().toString(36).slice(2)}`,
-    name: 'bash',
-    arguments: { command },
+  const batch = await ctx.get('tools').execute({
+    calls: [{
+      id: `call-${Math.random().toString(36).slice(2)}`,
+      name: 'bash',
+      arguments: JSON.stringify({ command }),
+    }],
     signal: new AbortController().signal,
   })
+  const result = batch.results[0]?.result
   const text = (result?.content ?? []).map(b => (b?.type === 'text' ? b.text : `[${b?.type}]`)).join(' ')
   return { isError: Boolean(result?.isError), text }
 }

@@ -5,6 +5,12 @@
 本项目遵循「按日期记录事实」的写法:每条都写清**改了什么、为什么、以及怎么验证的**。
 完整的设计取舍见 [`docs/DECISIONS.md`](./docs/DECISIONS.md),实测数据见 [`docs/MEASUREMENTS.md`](./docs/MEASUREMENTS.md)。
 
+## [0.7.1] — 2026-12-28
+
+**修了什么。** DSH 0.4.0-rc.1 起 Session 不再带 `.cwd`,`0.7.0` 在 `tools/pre-execute` 里回退到 `process.cwd()`,审计与判定使用的 cwd 变成宿主 profile 目录而不是会话真实目录。本次新增 `resolveExecCwd(ctx, exec)`:优先 `exec.host.cwd`(非本地执行主机),其次 DSH 0.4 的 `ctx.get('workingDirectory').get(session)` 会话投影(初始为会话创建时的 `header.cwd` —— 多目录工作区里即主目录,`workspace-root/change` 后为移动后的目录),再回退旧版 `session.cwd` / `session.header.cwd` / `process.cwd()`。显式 `workdir` 为相对路径时按基目录 `resolve`,与 `dsh-tool-pwsh` 的 `resolveWorkdir` 对齐;`write/edit` 受保护路径检查与命令判定共用该基目录。
+
+**验证。** `node --check` 通过、`tools/smoke-dsh-adapter.mjs` 24/24、七份离线自检全部通过、`resolveExecCwd` 6 个用例通过;`tools/smoke-dsh-pipeline.mjs` 已按 DSH 0.4 的 Cordis 4.3 / ToolRuntime 契约改写,并直接对着随宿主发布的 `app.asar` 包(Electron-as-node)离线 **6/6** 通过。在 0.4.0-rc.1 上实测了 `agent/pre-step` 通知路径、`agent/turn-stopping` 提醒路径(注入的提醒出现在下一模型步),以及实时语义 `block` / `revise` 判定(审计行 `source: jev`)。DSH 重启后,真实 0.4.0-rc.1 会话中不带 `workdir` 的 `pwsh` 调用审计 `cwd` 已记录为会话工作目录 `T:\jev-guard`(修复前为 `T:\Deepseek-harness\.dsh\profiles\desktop`)。生效超时为 `cordis.patch.yml` 的 `timeoutMs: 3600`,覆盖 `config.json` / 用户配置里的 `3000`(启动日志 `timeout=3600ms`;审计行里的 `model=jev-1.16.0` 来自 patch,而用户配置写的是 `1.13.0`)。回滚:把 `adapters/dsh/index.js` 恢复到 0.7.0 并重启 DSH。
+
 ## [0.7.0] — 2026-12-18
 
 **为什么更换所引用的模型版本,以及为什么固定到版本化 ID。** `0.6.0` 的示例配置与 `cordis.patch.yml` 写的是 `jev-1.13.0`,但 `lib/gate.js` 的 `DEFAULTS.model` 仍跟随别名 `jev-latest`;2026-12-18 实测该别名解析到 `jev-1.14.0` —— 并不是 `0.6.0` 的示例与覆盖配置所写的 `jev-1.13.0` —— 而 `jev-1.16.0` 还在预览别名后面。别名会在上游把模型转正时静默前移,所以本次把 `DEFAULTS.model`、`config.example.json`、`cordis.patch.yml` 覆盖配置与本机 `config.json` 统一为经过测试的版本化 ID `jev-1.16.0`。

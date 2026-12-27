@@ -72,7 +72,7 @@
 
 要求 **Node ≥ 20**(用到全局 `fetch`)。**零运行时依赖**,不需要 `npm install`。
 
-**已验证的宿主版本:DSH 0.1.6-alpha.2、0.1.7-rc.2、0.2.0-rc.2、0.2.1-rc.2、0.2.1-rc.3、0.2.1-rc.5、0.2.2-rc.1、0.2.2-rc.2、0.2.2-rc.5 与 0.3.0-rc.3。** 0.1.7-rc.2 于 2026-09-25 完整跑过一遍(Node 24.21.0、WSL/Linux,插件本体 0.5.3):`guard selftest` 12/12;七份离线自检 20 / 31 / 34 / 109 / 56 / 48 / 17 条断言全过;DSH 适配器冒烟 23/23;工具管线集成测试跑在该 checkout 自带的 `@deepseek-ai/dsh-tools` 上,离线 6/6、**带密钥 7/7**(多出来的那一例是走真实五阶段管线的一次联网判定)。阀门也在真实会话里挂载运行过:逐条判定命令,并在审批策略 `ask` 下写下审计日志。
+**已验证的宿主版本:DSH 0.1.6-alpha.2、0.1.7-rc.2、0.2.0-rc.2、0.2.1-rc.2、0.2.1-rc.3、0.2.1-rc.5、0.2.2-rc.1、0.2.2-rc.2、0.2.2-rc.5、0.3.0-rc.3 与 0.4.0-rc.1。** 0.1.7-rc.2 于 2026-09-25 完整跑过一遍(Node 24.21.0、WSL/Linux,插件本体 0.5.3):`guard selftest` 12/12;七份离线自检 20 / 31 / 34 / 109 / 56 / 48 / 17 条断言全过;DSH 适配器冒烟 23/23;工具管线集成测试跑在该 checkout 自带的 `@deepseek-ai/dsh-tools` 上,离线 6/6、**带密钥 7/7**(多出来的那一例是走真实五阶段管线的一次联网判定)。阀门也在真实会话里挂载运行过:逐条判定命令,并在审批策略 `ask` 下写下审计日志。
 
 **0.2.0-rc.2 于 2026-09-30 完整跑过一遍** —— 这次宿主**真的升上来了**(`@deepseek-ai/dsh-desktop-runtime` 0.2.0-rc.2、Node 24.12.0、Windows),插件本体 0.5.3、一行未改。阀门**在真实会话里挂载运行**:逐条判定 agent 发出的命令,走真实联网模型(`jev-1.13.0`),并写下审计日志 —— 每条记录都带会话 id、判定来源(`jev` / `prefilter` / `static-rule` / `cache`)、风险概率、延迟与 token 用量。fail-open 不只在测试里成立,生产路径上也观察到了:超出 1800ms 判定预算的条目被记成 `source: error` 并放行,与设计一致。该宿主上的电池:`guard selftest` 12/12;七份离线自检 20 / 30 / 34 / 109 / 54 / 48 / 17 条断言全过(其中两个数字与 Linux 轮不同 —— `selftest-entry` 30 对 31、`selftest-reason` 54 对 56 —— 因为这两套用例按平台分支);DSH 适配器冒烟 23/23;工具管线集成测试跑在真实的 `@deepseek-ai/dsh-tools` 0.2.0-rc.2 五阶段管线上,离线 6/6、**带密钥 7/7**(多出来的那一例是走真实五阶段管线的一次联网判定)。静态上,本插件触及的每一个宿主文件在 0.1.7-rc.2 与 0.2.0-rc.2 之间都逐字节一致(含 `tools/pre-execute` 与 `agent/pre-step` 的声明),所以无需改动、也确实一行未改。宿主的插件版本门槛 —— 声明了 `@deepseek-ai/dsh*` peer 要求而运行版本不满足时就拒绝加载 —— 对本案不适用:本插件不声明 `peerDependencies`,门槛函数本身与真实的 profile 装配路径都放行。
 
@@ -91,6 +91,8 @@
 **0.2.2-rc.5 于 2026-11-19 做过一次兼容复查。** 与 rc.1 / rc.2 那两轮不同，这次是**依赖闭包 diff**：`@deepseek-ai/dsh` 的 0.2.2-rc.3 与 0.2.2-rc.5 都从 npm 拉下来逐文件比对，阀门站立的每一个包 —— `dsh-tools`、`dsh-agent-loop`、`dsh-agent`、`dsh-session`、`dsh-user-approval`、`dsh-credentials-local`、`dsh-system-prompt`、`dsh-app-boot`、`dsh-plugin-manager` 与 `dsh-skill` —— **逐字节一致**，只有 `package.json` 的版本字段在动；真正改了代码的两个包（`dsh-llm-deepseek`：新增 `CONTENT_REFUSED` 错误码；`dsh-web`：按模型路由选搜索 provider）不在阀门面上。这份同一性同样覆盖 0.2.2-rc.3 与 rc.4。阀门在 rc.5 上也实测在跑：以 `link:T:/jev-guard` 挂载，`guard status` 报健康、`degraded.json` 不存在，`guard selftest` 12/12；审计日志整场会话持续记录（仅 10:26–10:29Z 就有 15 条），每条都带 `source: jev`、从会话事件读回的 `policy` 与 `preset`、以及 `usage` —— 也就是说 `tools/pre-execute` 瀑布、`approval/policy` + `permission/preset` 回读与 `credentials.resolve` 全部仍在工作。同一时间窗里有一次 `block`，是阀门拒了一条递归 `Remove-Item`，它给出的放行通道（交给人在终端里执行的那一行）也原样可用。这一轮没复跑的：`tools/smoke-dsh-pipeline.mjs`（需要检出形态的 `node_modules`，本机只有随宿主发布的 `app.asar`）、七份离线自检，以及会话内 notice 通道（阀门没有降级，没话可说）。
 
 **0.3.0-rc.3 于 2026-12-16 做过一次兼容复查** —— 插件本体 0.6.0，Windows。本轮只对着随宿主发布的 rc.3 包核契约，没有重跑套件：`dsh-tools` 仍声明 `tools/pre-execute` 瀑布（`(exec: ToolExecution, next) => Promise<PreToolDecision>`，`exec` 带 `callId`、`name`、`arguments`、`agent`、`signal`，决策联合仍是 `allow` / `deny` / `ask` / `cancel`）与串行的 `tools/result` 监听；`agent/pre-step` 仍传 `{ agent, messages, turn, step, signal, modelSelection }`，也接受返回 `{ ...decision, messages }`；`agent/turn-stopping` 仍带 `{ agent, turn, signal }`。`ApprovalService` 仍通过 `ctx.get('approval')` 暴露 `config.policy`，`approval/policy` 与 `permission/preset` 会话事件以及 `ctx.get('agents').list()` 仍在，`agent.inject()`、`session.deriveMessages()` 与 `session.snapshotEvents()` 也仍可用 —— 0.6.0 新增的 `write`/`edit` 路径拦截与通知路径所依赖的宿主面同样被这次静态核对覆盖。运行中的 rc.3 会话里阀门照常挂载，其 `tools/pre-execute` 关卡对一条真实命令给出了拒绝判定。这一轮没复跑：`guard selftest`、七份离线自检与 `tools/smoke-dsh-pipeline.mjs`。
+
+**DSH 0.4.0-rc.1 于 2026-12-28 做过一次兼容复查** —— 插件本体 0.7.1，Windows。0.4 的 Session 不再带 `.cwd`，所以新增 `resolveExecCwd(ctx, exec)`：非本地执行主机先取 `exec.host.cwd`，其次取 DSH 0.4 的 `workingDirectory` 会话投影（`ctx.get('workingDirectory').get(session)` —— 多目录工作区里即主目录，`workspace-root/change` 后为移动后的目录），再回退旧版 `session.cwd` / `session.header.cwd` / `process.cwd()`；修复后本会话真实 `pwsh` 审计行记录的 `cwd` 是 `T:\jev-guard`，不再是宿主 profile 目录。该宿主上的电池：`guard selftest` 12/12、`tools/smoke-dsh-adapter.mjs` 24/24、七份离线自检全部通过、`resolveExecCwd` 6 个用例通过；`tools/smoke-dsh-pipeline.mjs` 已按 0.4 的 Cordis 4.3 / ToolRuntime 契约改写，并直接用 Electron-as-node 跑在随宿主发布的 `app.asar` 包上，离线 **6/6**（真实五阶段管线：真的执行、静态规则拦截、无审批通道时删除升级被拒、不匹配工具放行、notice 通过 v4 准入且 0.5.6 旧形态被拒）。生效超时是 `cordis.patch.yml` 的 `timeoutMs: 3600`，覆盖 `config.json` / 用户配置里的 `3000`（启动日志 `timeout=3600ms`；审计行里的 `model=jev-1.16.0` 来自 patch，而用户配置写的是 `1.13.0`）；超时判定策略本身未改。
 
 这些版本都**刻意不在 `package.json` 里声明为宿主要求**:插件市场会从 npm manifest 读这个字段,一旦声明就会在其他所有 DSH 版本上拦住安装与更新。未列入的版本是**没验过,而不是被禁止**;换版本后请重跑下面的自检。
 
@@ -311,7 +313,7 @@ done
 
 node bin/guard.mjs selftest          # 12 项:规则/预筛/四态映射
 node tools/smoke-dsh-adapter.mjs     # 适配器冒烟(假 ctx,9 组断言)
-node tools/smoke-dsh-pipeline.mjs    # 真实工具管线集成(需在 DSH 检出目录内跑)
+node tools/smoke-dsh-pipeline.mjs    # 真实工具管线集成(0.4+ 按文件头用 Electron-as-node 对着随宿主的 app.asar 跑;旧宿主在 DSH 检出目录内跑)
 ```
 
 验收清单(20 项,含三条人工通道)与逐项判据见 **[docs/VERIFICATION.md](docs/VERIFICATION.md)**;

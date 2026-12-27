@@ -190,6 +190,35 @@ function effectivePreset(ctx, agent) {
 }
 
 /**
+ * 取工具调用解析相对路径所用的工作目录。
+ *
+ * DSH 0.4 起 Session 不再带 `.cwd`:当前目录由 `workingDirectory` 会话投影持有
+ * (初始为会话创建时 header.cwd —— 多目录工作区里即主目录,之后可被
+ * `workspace-root/change` 事件移动);非本地执行主机则以 `exec.host.cwd` 为准。
+ * `workingDirectory.get()` 只读已提交状态,这里不调用 ensure:pre-execute 里
+ * 不应触发目录检查或向会话追加事件。
+ *
+ * @param ctx - cordis context of the guard plugin.
+ * @param exec - tool execution passed to `tools/pre-execute`.
+ * @returns absolute working directory, or undefined when no session is involved.
+ */
+export function resolveExecCwd(ctx, exec) {
+  if (typeof exec?.host?.cwd === 'string' && exec.host.cwd !== '') return exec.host.cwd
+  const session = exec?.agent?.session
+  if (session === undefined) return undefined
+  try {
+    const service = typeof ctx?.get === 'function' ? ctx.get('workingDirectory') : undefined
+    const current = service?.get?.(session)
+    if (typeof current === 'string' && current !== '') return current
+  } catch {
+    // 服务不可用或投影读取失败:退回会话头里的初始目录
+  }
+  if (typeof session.cwd === 'string' && session.cwd !== '') return session.cwd
+  if (typeof session.header?.cwd === 'string' && session.header.cwd !== '') return session.header.cwd
+  return undefined
+}
+
+/**
  * 造一条 DSH 会话消息(`notice` 形态)。
  *
  * 形状必须与 DSH 的 `UserMessage` 一致,而且 `source` **只带这三个键**:`kind` / `form` / `summary`。
@@ -675,9 +704,11 @@ export function apply(ctx, config = {}) {
       // 守卫自己的状态目录、system hosts、Windows 目录、启动文件夹。拦下不是终点,
       // 理由里带 `guard explain <rule>` —— 里面有手动执行、风险和回滚步骤。
       if (exec.name === 'write' || exec.name === 'edit') {
-        const cwd0 = typeof exec.arguments?.workdir === 'string'
-          ? exec.arguments.workdir
-          : (exec.agent?.session?.cwd ?? process.cwd())
+        const baseCwd0 = resolveExecCwd(ctx, exec)
+        const workdir0 = typeof exec.arguments?.workdir === 'string' ? exec.arguments.workdir : undefined
+        const cwd0 = workdir0 === undefined
+          ? (baseCwd0 ?? process.cwd())
+          : (baseCwd0 !== undefined && !isAbsolute(workdir0) ? resolve(baseCwd0, workdir0) : workdir0)
         const pathHit = shadowPathEntry(exec.name, exec.arguments, { cwd: cwd0 })
         if (pathHit !== null) {
           const policy = effectivePolicy(ctx, exec.agent)
@@ -713,9 +744,11 @@ export function apply(ctx, config = {}) {
       const policy = effectivePolicy(ctx, exec.agent)
       // 沙箱档位:只进审计,不参与判定(阈值不随档位偷偷变;见 effectivePreset 的说明)。
       const preset = effectivePreset(ctx, exec.agent)
-      const cwd = typeof exec.arguments?.workdir === 'string'
-        ? exec.arguments.workdir
-        : (exec.agent?.session?.cwd ?? process.cwd())
+      const baseCwd = resolveExecCwd(ctx, exec)
+      const modelWorkdir = typeof exec.arguments?.workdir === 'string' ? exec.arguments.workdir : undefined
+      const cwd = modelWorkdir === undefined
+        ? (baseCwd ?? process.cwd())
+        : (baseCwd !== undefined && !isAbsolute(modelWorkdir) ? resolve(baseCwd, modelWorkdir) : modelWorkdir)
       // 六条"改机器"规则已于 2026-11-24 升为 L0 deny(见 lib/rules.js 的 HARDENING_RULES),
       // 由 evaluateCommand 内的 staticRule 直接判定;这里不再有影子记录。
       const verdict = await evaluateCommand(command, { ...cfg, cwd, cache, apiKey, signal: exec.signal })
